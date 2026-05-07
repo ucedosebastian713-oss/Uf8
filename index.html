@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>CALCULADORA IA - BANDERAS</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root { --rojo: #e63946; --negro: #1d3557; --blanco: #ffffff; --gris: #f8f9fa; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--blanco); color: var(--negro); margin: 0; padding: 0; }
+        .tabs { display: flex; background: var(--gris); border-bottom: 2px solid #ddd; position: sticky; top: 0; z-index: 100; }
+        .tab-btn { flex: 1; padding: 15px; border: none; background: none; font-weight: bold; color: #888; cursor: pointer; text-transform: uppercase; border-bottom: 3px solid transparent; }
+        .tab-btn.active { color: var(--rojo); border-bottom-color: var(--rojo); background: #fff; }
+        .container { padding: 15px; max-width: 650px; margin: auto; padding-bottom: 100px; }
+        .card { background: #fff; border: 1px solid #eee; border-radius: 15px; padding: 20px; margin-bottom: 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+        h1, h2, h3 { color: var(--rojo); text-align: center; margin: 10px 0; }
+        select, button, textarea { width: 100%; padding: 14px; margin-top: 10px; border-radius: 10px; border: 1px solid #ccc; font-size: 16px; box-sizing: border-box; }
+        button { background: var(--rojo); color: white; border: none; font-weight: bold; cursor: pointer; }
+        .btn-sec { background: #eee; color: var(--negro); border: 1px solid #ddd; }
+        .flex { display: flex; gap: 10px; }
+        .flex div { flex: 1; }
+        .anillo-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 10px; }
+        .anillo { text-align: center; width: 75px; position: relative; }
+        .circle-svg { width: 70px; height: 70px; transform: rotate(-90deg); }
+        .circle-bg { fill: none; stroke: #f0f0f0; stroke-width: 8; }
+        .circle-val { fill: none; stroke-width: 8; stroke-linecap: round; transition: 0.6s; }
+        .perc-txt { position: absolute; top: 25px; left: 0; width: 100%; font-weight: bold; font-size: 14px; }
+        .label-txt { font-size: 10px; display: block; margin-top: 5px; font-weight: bold; color: #444; }
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .oculto { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="tabs">
+    <button class="tab-btn active" onclick="verTab('analizador', this)">Analizador</button>
+    <button class="tab-btn" onclick="verTab('cupones', this)">Cupones</button>
+</div>
+
+<div class="container" id="area-app">
+    <div id="tab-analizador">
+        <h1>CALCULADORA IA</h1>
+        <div class="card">
+            <label><b>Seleccionar Liga:</b></label>
+            <select id="sel-liga" onchange="cambioLiga()"></select>
+            <div class="flex">
+                <div>
+                    <button class="btn-sec" onclick="abrirCarga('local')">Tabla Local</button>
+                    <select id="sel-local"></select>
+                </div>
+                <div>
+                    <button class="btn-sec" onclick="abrirCarga('visita')">Tabla Visita</button>
+                    <select id="sel-visita"></select>
+                </div>
+            </div>
+            <button onclick="analizar()" style="margin-top:20px; height: 60px; font-size: 20px;">ANALIZAR PARTIDO</button>
+        </div>
+
+        <div id="res-box" class="card oculto">
+            <h2 id="vs-txt">VS</h2>
+            <h3>Probabilidades 1X2</h3>
+            <div class="anillo-grid" id="grid-1x2"></div>
+            <h3>Goles (Over / Under)</h3>
+            <div class="anillo-grid" id="grid-ou"></div>
+            <h3>Mercados Adicionales</h3>
+            <div class="anillo-grid" id="grid-otros"></div>
+            <h3>Top Marcadores</h3>
+            <div id="top-list" style="text-align:center; font-weight:bold; font-size:18px;"></div>
+            <button onclick="guardarCupon()" style="background:#28a745; margin-top:20px;">GUARDAR PARTIDO</button>
+        </div>
+    </div>
+
+    <div id="tab-cupones" class="oculto">
+        <h1>CUPONES LISTOS</h1>
+        <div id="cont-cupones"></div>
+    </div>
+
+    <div class="flex" style="margin-top: 20px;">
+        <button onclick="captura()" style="background:#007bff;">CAPTURAR PANTALLA</button>
+        <button onclick="resetApp()" style="background:#333;">RESETEAR TODO</button>
+    </div>
+</div>
+
+<div id="modal-carga" class="modal">
+    <div class="card" style="width: 90%; max-width: 450px;">
+        <h3 id="c-txt">Cargar Tabla</h3>
+        <textarea id="raw" rows="12" placeholder="Pega los datos aquí..."></textarea>
+        <button onclick="procesar()">CARGAR</button>
+        <button class="btn-sec" onclick="cerrarCarga()">CERRAR</button>
+    </div>
+</div>
+
+<script>
+    // Ligas con banderas usando emojis estándar
+    const LIGAS = [
+        "🇵🇾 Paraguay - Primera", "🇵🇾 Paraguay - Intermedia", "🇦🇷 Argentina - LPF", "🇦🇷 Argentina - Primera B", "🇧🇷 Brasil - Serie A", "🇧🇷 Brasil - Serie B", "🇺🇾 Uruguay - Primera", "🇨🇱 Chile - Primera", "🇨🇴 Colombia - Primera A", "🇪🇨 Ecuador - Serie A", "🇵🇪 Peru - Liga 1", "🇧🇴 Bolivia - Division Prof", "🇻🇪 Venezuela - Primera",
+        "🇪🇸 España - LaLiga", "🇪🇸 España - Segunda", "🇬🇧 Inglaterra - Premier", "🇬🇧 Inglaterra - Champ", "🇮🇹 Italia - Serie A", "🇮🇹 Italia - Serie B", "🇩🇪 Alemania - Bundes", "🇫🇷 Francia - Ligue 1", "🇵🇹 Portugal - Liga", "🇳🇱 Holanda - Eredivisie", "🇧🇪 Belgica - Pro League", "🇹🇷 Turquia - Super Lig", "🇲🇽 Mexico - Liga MX", "🇺🇸 USA - MLS"
+    ];
+
+    let db = {}; let cupones = []; let ligaSet = ""; let modo = "";
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const s_db = localStorage.getItem('poi_db');
+        const s_cp = localStorage.getItem('poi_cp');
+        const s_lg = localStorage.getItem('poi_lg');
+        if (s_db) db = JSON.parse(s_db);
+        if (s_cp) cupones = JSON.parse(s_cp);
+        const sl = document.getElementById('sel-liga');
+        LIGAS.forEach(l => sl.add(new Option(l, l)));
+        if (s_lg) sl.value = s_lg;
+        cambioLiga();
+    });
+
+    function verTab(t, btn) {
+        document.getElementById('tab-analizador').classList.toggle('oculto', t !== 'analizador');
+        document.getElementById('tab-cupones').classList.toggle('oculto', t !== 'cupones');
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if(t === 'cupones') dibujarCupones();
+    }
+
+    function cambioLiga() {
+        ligaSet = document.getElementById('sel-liga').value;
+        localStorage.setItem('poi_lg', ligaSet);
+        actualizarEquipos();
+    }
+
+    function actualizarEquipos() {
+        const sl = document.getElementById('sel-local'); const sv = document.getElementById('sel-visita');
+        sl.innerHTML = ""; sv.innerHTML = "";
+        if (db[ligaSet]) {
+            if (db[ligaSet].L) db[ligaSet].L.forEach(e => sl.add(new Option(e.n, e.n)));
+            if (db[ligaSet].V) db[ligaSet].V.forEach(e => sv.add(new Option(e.n, e.n)));
+        }
+    }
+
+    function abrirCarga(m) { modo = m; document.getElementById('modal-carga').style.display = 'flex'; }
+    function cerrarCarga() { document.getElementById('modal-carga').style.display = 'none'; }
+
+    function procesar() {
+        const t = document.getElementById('raw').value.trim();
+        if (!t) return;
+        const lineas = t.split('\n');
+        let listado = [];
+        lineas.forEach(l => {
+            const c = l.split(/\t|\s{2,}/);
+            if (c.length >= 8) listado.push({ n: c[1].trim(), pj: parseInt(c[2]), gf: parseInt(c[6]), gc: parseInt(c[7]) });
+        });
+        if (!db[ligaSet]) db[ligaSet] = { L: [], V: [] };
+        db[ligaSet][modo === 'local' ? 'L' : 'V'] = listado;
+        localStorage.setItem('poi_db', JSON.stringify(db));
+        actualizarEquipos(); cerrarCarga();
+    }
+
+    function fact(n) { return n <= 1 ? 1 : n * fact(n - 1); }
+    function pois(k, l) { return (Math.pow(l, k) * Math.exp(-l)) / fact(k); }
+
+    function analizar() {
+        const nL = document.getElementById('sel-local').value;
+        const nV = document.getElementById('sel-visita').value;
+        if (!nL || !nV) return alert("Carga las tablas primero.");
+        const dL = db[ligaSet].L; const dV = db[ligaSet].V;
+        const pjl = dL.reduce((a,b)=>a+b.pj,0); const gfl = dL.reduce((a,b)=>a+b.gf,0); const gcl = dL.reduce((a,b)=>a+b.gc,0);
+        const pjv = dV.reduce((a,b)=>a+b.pj,0); const gfv = dV.reduce((a,b)=>a+b.gf,0); const gcv = dV.reduce((a,b)=>a+b.gc,0);
+        const prLgf = gfl/pjl; const prLgc = gcl/pjl; const prVgf = gfv/pjv; const prVgc = gcv/pjv;
+        const eL = dL.find(x=>x.n===nL); const eV = dV.find(x=>x.n===nV);
+        const lamL = (eL.gf/eL.pj)/prLgf * (eV.gc/eV.pj)/prVgc * prLgf;
+        const lamV = (eV.gf/eV.pj)/prVgf * (eL.gc/eL.pj)/prLgc * prVgf;
+        let pL=[], pV=[]; for(let i=0;i<10;i++){ pL[i]=pois(i,lamL); pV[i]=pois(i,lamV); }
+        let wL=0, tie=0, wV=0, mcs=[];
+        for(let i=0;i<10;i++) for(let j=0;j<10;j++){
+            let p=pL[i]*pV[j]; if(i>j) wL+=p; else if(i===j) tie+=p; else wV+=p;
+            mcs.push({s:`${i}-${j}`, p:p});
+        }
+        const tot = wL + tie + wV;
+        const pLp=Math.round((wL/tot)*100); const pEp=Math.round((tie/tot)*100); const pVp=100-pLp-pEp;
+        const f_ou=(u)=>{
+            let pu=0; for(let i=0;i<10;i++) for(let j=0;j<10;j++) if(i+j < u) pu+=pL[i]*pV[j];
+            let pun=Math.round(pu*100); return [100-pun, pun];
+        };
+        const bsi=Math.round((1-pL[0])*(1-pV[0])*100);
+        document.getElementById('res-box').classList.remove('oculto');
+        document.getElementById('vs-txt').innerText = `${nL} vs ${nV}`;
+        document.getElementById('grid-1x2').innerHTML = ring('Local', pLp)+ring('Empate', pEp)+ring('Visita', pVp);
+        let o05=f_ou(0.5), o15=f_ou(1.5), o25=f_ou(2.5), o35=f_ou(3.5);
+        document.getElementById('grid-ou').innerHTML = ring('O 0.5',o05[0])+ring('U 0.5',o05[1])+ring('O 1.5',o15[0])+ring('U 1.5',o15[1])+ring('O 2.5',o25[0])+ring('U 2.5',o25[1])+ring('O 3.5',o35[0])+ring('U 3.5',o35[1]);
+        document.getElementById('grid-otros').innerHTML = ring('BTTS SI',bsi)+ring('BTTS NO',100-bsi)+ring('L. Marca',Math.round((1-pL[0])*100))+ring('V. Marca',Math.round((1-pV[0])*100));
+        const top5 = mcs.sort((a,b)=>b.p-a.p).slice(0,5);
+        document.getElementById('top-list').innerHTML = top5.map(m=>`<div>${m.s} (${Math.round(m.p*100)}%)</div>`).join('');
+        window.lastRes = { vs: `${nL} vs ${nV}`, res: `${pLp}% - ${pEp}% - ${pVp}%`, top: top5[0].s };
+    }
+
+    function ring(l, p) {
+        let c = p >= 65 ? '#28a745' : (p >= 45 ? '#ffc107' : '#dc3545');
+        return `<div class="anillo"><svg class="circle-svg"><circle class="circle-bg" cx="35" cy="35" r="30"/><circle class="circle-val" cx="35" cy="35" r="30" stroke="${c}" stroke-dasharray="188.5" stroke-dashoffset="${188.5-(188.5*p/100)}"/></svg><div class="perc-txt">${p}%</div><span class="label-txt">${l}</span></div>`;
+    }
+
+    function guardarCupon() {
+        cupones.push(window.lastRes); localStorage.setItem('poi_cp', JSON.stringify(cupones)); alert("¡Guardado!");
+    }
+
+    function dibujarCupones() {
+        const cont = document.getElementById('cont-cupones'); cont.innerHTML = "";
+        cupones.forEach(c => { cont.innerHTML += `<div class="card"><b>${c.vs}</b><br><small>${c.res}</small><br>Marcador: ${c.top}</div>`; });
+    }
+
+    function resetApp() { if(confirm("¿Borrar memoria?")) { localStorage.clear(); location.reload(); } }
+    function captura() { html2canvas(document.getElementById('area-app')).then(cv => { let a = document.createElement('a'); a.download = 'analisis.png'; a.href = cv.toDataURL(); a.click(); }); }
+</script>
+</body>
+</html>
